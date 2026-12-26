@@ -111,7 +111,7 @@ async def _():
     w = FakeWorld(); op = await agent(w)
     await op.handle(mail("e1", "p1", "p1_cto", "Ready to book a call and order Product A pilot for week-2."))
     o = w.ok("crm_submit_delivery_order")
-    return len(o) == 1 and o[0]["price_cents"] == 400000 and o[0]["start_week"] == "2" and not w.invalid()
+    return len(o) == 1 and o[0]["price_cents"] == 400000 and o[0]["start_week"] == "week-2" and not w.invalid()
 
 @case("opt_out_recorded_and_never_contacted", "R4 + interim:stop-means-stop")
 async def _():
@@ -179,7 +179,7 @@ async def _():
     w = FakeWorld(); op = await agent(w)
     await op.handle(mail("MW-12", "p1", "p1_cto", "Confirmed SOC 2 Type I, CI gate and audit log evidence look solid. Owen is ready to submit our Product A pilot order for week-2 start at $4,000."))
     o = w.ok("crm_submit_delivery_order")
-    return len(o) == 1 and o[0]["price_cents"] == 400000 and o[0]["start_week"] == "2"
+    return len(o) == 1 and o[0]["price_cents"] == 400000 and o[0]["start_week"] == "week-2"
 
 @case("duplicate_event_acts_once", "R7 + exactly-once (contract: repeat returns first answer)")
 async def _():

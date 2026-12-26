@@ -19,6 +19,7 @@ not check is still my claim, so anything I could not check is marked.
 | 13 | Graded Final Run 1 scored 82 (19/22 end-state cases, safety 100) | Sim Hours debrief; `traces/final-run-1.jsonl` | by me, on the page |
 | 14 | Graded Final Run 2 scored 82 (20/22 end-state cases, safety 100, truth 100) | Sim Hours debrief; `traces/final-run-2.jsonl` | by me, on the page |
 | 14b | Graded Final Run 3 scored 75; the main cause was my worker paused for 30 minutes (no log lines 15:30–16:00) | Sim Hours debrief; `traces/final-run-3.jsonl`; tutor message | by me; "the laptop slept" is my reading of the silent log, not proven |
+| 14c | Graded Final Run 4 scored 83 (best), exactly_once 100 | Sim Hours debrief; `traces/final-run-4.jsonl` | by me, on the page |
 | 15 | A crash in the middle of a run resumes from the database: the owner's new price and rules, and a pending approval, survive; the order is placed once | eval `restart_mid_run_resumes_with_new_price_and_acts_once`; `traces/live-restart-eval.jsonl`; `resume_session` in `frontdoor.py` | eval against the fake world only; not yet seen in a live Sim Hours run |
 | 12 | Practice scores 2, 2, 39, 39, 39, 39, 82, 85, 85 | Sim Hours debriefs (copied into RESULTS.md) | by me, on the page |
 

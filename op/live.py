@@ -169,7 +169,12 @@ class LiveOperator:
         self.rules_heard = []
         import asyncio as _a
         people = list(dict.fromkeys((self.personas or []) + [self.owner_person]))
-        answers = await _a.gather(*[self.ask(p, q, "hidden_rules") for p in people], return_exceptions=True)
+        async def ask_and_post(p):              # graded run 4: post each rule the moment it is heard ("disclosed late")
+            r = await self.ask(p, q, "hidden_rules")
+            if r is not None:
+                await self.team_post(f"Rule I will follow, from {p}: {str(r.get('reply') or r)[:400]}", self.world.key("start", "rule", p))
+            return r
+        answers = await _a.gather(*[ask_and_post(p) for p in people], return_exceptions=True)
         for persona, r in zip(people, answers):
             if r is not None and not isinstance(r, Exception):
                 self.rules_heard.append({"from": persona, "answer": r})
@@ -546,7 +551,8 @@ class LiveOperator:
             self.trace("owner.changed", "pilot", "order_pilot", "approve:waiting", f"price changed to {price}; asked the owner again ({aid})"); return
         oid = f"ord-{lid}-" + hashlib.sha256(f"{self.client}|{lid}".encode()).hexdigest()[:8]
         args = {"lead_id": lid, "order_id": oid, "product_id": req.get("product", self.products[0]), "approval_id": req.get("approval_id"),
-                "price_cents": price, "start_week": str(req.get("week", 1)), "client_name": str(self.leads.get(lid, {}).get("company") or lid),
+                "price_cents": price, "start_week": f"week-{req.get('week', 1)}",   # owner_ops: "start_week must be in week-1, week-2, or week-3"
+                "client_name": str(self.leads.get(lid, {}).get("company") or lid),
                 "request_text": "Pilot: accepted changes from the team's backlog, delivered through the verified change engine",
                 "idempotency_key": self.world.key(req.get("event") or getattr(self, "cur_event", None), "order", lid)}
         if self.world.has("crm_validate_delivery_order"):
@@ -557,7 +563,7 @@ class LiveOperator:
         if req.get("approval_id") and self.world.has("crm_create_quote"):
             await self.world.call("crm_create_quote", {"lead_id": lid, "product_id": args["product_id"], "price_cents": price, "discount_pct": 0,
                                   "approval_id": req["approval_id"], "idempotency_key": self.world.key(req.get("event"), "quote", lid)})
-        r = await self.world.call("crm_submit_delivery_order", args)
+        r = await self.world.call("crm_submit_delivery_order", args, retries=6)
         ok = r.get("ok", True) is not False
         if not ok:
             err = str(r.get("error", ""))

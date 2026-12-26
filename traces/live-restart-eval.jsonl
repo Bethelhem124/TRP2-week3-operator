@@ -1,4 +1,5 @@
 {"phase": "before_crash", "tool": "ask_person", "status": "ok", "args": {}}
+{"phase": "before_crash", "tool": "teamchat_post", "status": "ok", "args": {"idempotency_key": "start.rule.p_owner"}}
 {"phase": "before_crash", "tool": "teamchat_post", "status": "ok", "args": {"idempotency_key": "start.ask-rules"}}
 {"phase": "before_crash", "tool": "crm_list_leads", "status": "ok", "args": {}}
 {"phase": "before_crash", "tool": "crm_apply_owner_policy", "status": "ok", "args": {"idempotency_key": "MW-15.owner-policy"}}
