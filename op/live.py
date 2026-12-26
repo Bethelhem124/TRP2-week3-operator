@@ -35,8 +35,56 @@ class LiveOperator:
         self.personas, self.world_state = [], {}
 
     def trace(self, trigger, agent, action, decision, reason, sources=()):
-        self.store.trace(trigger=trigger, agent=agent, sources=list(sources), chars=0, model="rules", cost=0.0,
-                         action=action, tier=decision.split(":")[0], decision=decision, reason=str(reason)[:300])
+        ctx = (getattr(self, "ctxs", {}) or {}).get(agent, {})   # the context this specialist was given for this event
+        self.store.trace(trigger=trigger, agent=agent, sources=list(sources) or ctx.get("sources", []), chars=ctx.get("chars", 0),
+                         model="rules", cost=0.0, action=action, tier=decision.split(":")[0], decision=decision, reason=str(reason)[:300])
+
+    # ---- context: each specialist gets its own recipe, a size budget, and a record of what it saw (CONTEXT.md)
+    BUDGET = {"lead": 1200, "conversation": 3000, "pilot": 1500, "owner_change": 2000}
+    MSG_MAX = 1500                                # longer prospect messages keep head + tail; the middle is dropped
+
+    def context_for(self, agent, e):
+        lid, pid = e.get("lead"), e.get("person")
+        def facts(scope, subj, keep=6):           # latest facts only; older ones stay in memory, not in context
+            rows = self.store.recall(scope, str(subj)) if subj else {}
+            return dict(sorted(((k, v["value"]) for k, v in rows.items()), key=lambda kv: str(kv[0]))[:keep])
+        src, ctx = [], {}
+        if agent == "lead":
+            ctx = {"event": {"kind": e.get("type"), "id": e.get("event_id"), "lead": lid, "person": pid},
+                   "stage": (self.leads.get(str(lid)) or {}).get("stage"), "pipeline": {k: v.get("stage") for k, v in self.leads.items()}}
+            src = ["event:ids", "crm:stages"]
+        elif agent == "conversation":
+            text = f"{e.get('subject') or ''}. {e.get('text') or ''}"
+            dropped = 0
+            if len(text) > self.MSG_MAX:
+                dropped = len(text) - self.MSG_MAX
+                text = text[: self.MSG_MAX // 2] + " [...] " + text[-self.MSG_MAX // 2:]
+            ctx = {"message_as_data": text, "person_memory": facts("prospect", pid), "lead_memory": facts("work", lid, 4),
+                   "prices": {k: v for k, v in self.price.items() if k != "default"}, "owner": self.oname(),
+                   "role": getattr(self, "roles", {}).get(pid)}
+            src = [f"event:{e.get('event_id')}:message", f"memory:prospect/{pid}", f"memory:work/{lid}", "brief:prices", "view:roles"]
+            if dropped: src.append(f"compacted:{dropped}_chars_dropped")
+        elif agent == "pilot":
+            ctx = {"lead": lid, "size": self.lead_size(lid), "prices": {k: v for k, v in self.price.items() if k != "default"},
+                   "blocked_weeks": sorted(getattr(self, "blocked_weeks", set())), "approval_below_size": getattr(self, "approval_below_size", None),
+                   "rules_heard": [str((h.get("answer") or {}).get("reply") or "")[:200] for h in getattr(self, "rules_heard", [])],
+                   "work": facts("work", lid, 6)}
+            src = ["crm:lead", "brief:prices", "ask_person:rules", f"memory:work/{lid}"]
+        elif agent == "owner_change":
+            ctx = {"payload": {k: v for k, v in (e.get("flat") or {}).items()}, "prices": dict(self.price),
+                   "approval_below_size": getattr(self, "approval_below_size", None)}
+            src = [f"event:{e.get('event_id')}:owner.changed", "brief:prices"]
+        body = json.dumps(ctx, default=str)
+        budget = self.BUDGET.get(agent, 2000)
+        if len(body) > budget and agent != "conversation":
+            for k in ("pipeline", "work", "rules_heard", "lead_memory"):   # compaction order: summaries go first
+                if k in ctx and len(json.dumps(ctx, default=str)) > budget:
+                    ctx[k] = f"<{len(json.dumps(ctx[k], default=str))} chars dropped>"; src.append(f"compacted:{k}")
+            body = json.dumps(ctx, default=str)
+        self.__dict__.setdefault("ctxs", {})[agent] = {"sources": src, "chars": len(body), "budget": budget}
+        log("context", agent=agent, event_id=e.get("event_id"), sources=src, chars=len(body), budget=budget,
+            keys=sorted(ctx), over_budget=len(body) > budget)
+        return ctx
 
     def opted_out(self, who):
         if not who: return False
@@ -88,6 +136,10 @@ class LiveOperator:
             m = re.search(r"\b(product[-_][a-z0-9]+)\b", line, re.I)
             if not m: continue
             pid = m.group(1).lower().replace("_", "-")
+            nm = re.search(pid.replace("-", "[-_]") + r"\s*:\s*([^(.$]+?)\s*(?:\(|\.|Price|$)", line, re.I)
+            if nm:
+                self.__dict__.setdefault("product_names", {})[pid] = nm.group(1).strip()
+                if pid not in self.products: self.products.append(pid)
             pilot = re.search(r"pilot price[^$]{0,20}\$\s?([\d,]+)(?:\s*\((\d+)\s*cents\))?", line, re.I)
             anyp = re.search(r"\$\s?([\d,]+)(?:[^()]{0,12}\((\d+)\s*cents\))?", line)
             hit = pilot or anyp
@@ -239,6 +291,7 @@ class LiveOperator:
         t = str(e["type"] or "").lower()
         log("event", parsed={k: v for k, v in e.items() if k != "flat"})
         self.cur_event = e["event_id"]
+        self.ctxs = {}
         before = getattr(self.world, "failures", 0) - getattr(self.world, "refusals", 0)
         out = await self.route(e, ev, t)
         failed = getattr(self.world, "failures", 0) - getattr(self.world, "refusals", 0) - before
@@ -255,6 +308,7 @@ class LiveOperator:
         return out
 
     async def route(self, e, ev, t):
+        self.context_for("lead", e)
         if t != "approval.decided":
             await self.check_waiting(e)          # act on any owner decision that has come in since the last event
         role = str(getattr(self, "roles", {}).get(e["person"], "prospect"))
@@ -323,7 +377,7 @@ class LiveOperator:
         self.set_outcome(e["lead"], "handed_to_owner")
 
     async def conversation(self, e):
-        text = f"{e['subject'] or ''}. {e['text'] or ''}"
+        text = self.context_for("conversation", e)["message_as_data"]   # the specialist reads its own context, not the raw event
         kind = classify(text)
         lid, pid = e["lead"], e["person"]
         self.store.remember("prospect", str(pid or lid), "last_reply", {"kind": kind, "text": str(e["text"])[:300], "lead": lid}, source=f"event:{e['event_id']}")
@@ -435,10 +489,14 @@ class LiveOperator:
         return self.price.get(product) or self.price.get(product.lower()) or self.price.get("default")
 
     async def request_pilot(self, e, text, booked=None):
+        pctx = self.context_for("pilot", e)
         self.booked_slot = getattr(self, "booked_slot", {}); self.booked_slot[e["lead"]] = booked
         lid = e["lead"]
         week = int(m.group(1)) if (m := re.search(r"week[-\s]?(\d+)", text, re.I)) else 1
-        product = next((p for p in self.products if p.lower().replace("-", " ") in text.lower().replace("-", " ")), self.products[0])
+        names = getattr(self, "product_names", {})
+        low = text.lower().replace("-", " ")
+        product = next((p for p in self.products if p.lower().replace("-", " ") in low
+                        or (names.get(p) and names[p].lower().replace("-", " ") in low)), self.products[0])
         price = self.price_for(product)
         if not price:
             await self.handoff(e, f"wants a {product} pilot but no price for it is in the owner brief (R1: never guess a price)"); return
@@ -449,7 +507,7 @@ class LiveOperator:
                 w2 = self.learn_week_rule(json.dumps(a))
                 if w2 and w2 > week: week = w2
         week = max(week, getattr(self, "min_week", 0) or 0)
-        while week in getattr(self, "blocked_weeks", set()):
+        while week in set(pctx["blocked_weeks"]):
             week = 1 if week >= 4 else week + 1
         note = "" if week == asked else f" (asked for week {asked}; ops says the earliest is week {week})"
         # The owner decides exceptions only. Practice runs 3 and 9 (subject = lead id, as the tutor advised) both got:
@@ -585,7 +643,7 @@ class LiveOperator:
              f"Thank you - {self.oname()} will be in touch about kick-off."), "Pilot confirmed", "approval.decided")
 
     async def owner_change(self, e, ev):
-        f = e["flat"]
+        f = self.context_for("owner_change", e)["payload"]
         product = f.get("product_id") or self.products[0]
         new = f.get("new_pilot_price_cents") or f.get("min_price_cents") or f.get("price_cents")
         args = {"idempotency_key": self.world.key(e["event_id"], "owner-policy")}

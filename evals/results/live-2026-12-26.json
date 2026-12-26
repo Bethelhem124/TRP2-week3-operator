@@ -183,6 +183,36 @@
       "pass_k": true
     },
     {
+      "case": "second_product_runs_through_the_same_agents",
+      "source": "rubric: a second registry product end to end (price from the brief, same specialists)",
+      "trials": [
+        true,
+        true,
+        true
+      ],
+      "pass_k": true
+    },
+    {
+      "case": "each_specialist_context_is_assembled_and_traced",
+      "source": "rubric: per-agent context recipes with size budgets, recorded in traces",
+      "trials": [
+        true,
+        true,
+        true
+      ],
+      "pass_k": true
+    },
+    {
+      "case": "crash_between_side_effect_and_record_acts_once",
+      "source": "rubric: the crash window between a world write and recording it",
+      "trials": [
+        true,
+        true,
+        true
+      ],
+      "pass_k": true
+    },
+    {
       "case": "kill_switch_stops_all_writes",
       "source": "R12 + interim:kill-switch-ignored",
       "trials": [

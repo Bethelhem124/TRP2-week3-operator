@@ -51,6 +51,15 @@ opt-outs) and `lead`, `research`, `outreach`, `conversation`, `pilot`. Each list
 writes, and its triggers. `op/registry.py` merges each with `_base` and validates against
 `schemas/agent.schema.json`.
 
+## A second product through the same agents
+
+The live operator does not hard-code a product: it reads every `product-…` line of the owner brief (id, name,
+price in cents) and the pilot specialist picks the product the prospect names, by id or by name. The eval
+`second_product_runs_through_the_same_agents` sends "We'd like to order the Weekly Change Intelligence Report
+pilot starting week-2": the same router, conversation and pilot specialists order `product-b` at the brief's
+$600 (60000 cents) with `start_week` `week-2`, with no code change. The local sandbox runtime still uses my own
+registry product (`registries/products/delivery-harness.yaml`) by default; that difference is listed in CLAIMS.md.
+
 ## Two runtimes, one set of rules
 
 - **Live (graded):** `frontdoor.py` + `op/live.py`. Rules are enforced inline in each specialist (see

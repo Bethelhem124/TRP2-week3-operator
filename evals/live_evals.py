@@ -267,6 +267,44 @@ async def _():
     return (before == 0 and len(o) == 1 and o[0]["price_cents"] == 500000 and o[0].get("approval_id") == "ap_1"
             and len(w.ok("teamchat_request_approval")) == 1 and len(w.sends_to("c6_founder")) == 1)
 
+@case("second_product_runs_through_the_same_agents", "rubric: a second registry product end to end (price from the brief, same specialists)")
+async def _():
+    w = FakeWorld(); op = await agent(w)
+    await op.handle(mail("b1", "p1", "p1_cto", "We'd like to order the Weekly Change Intelligence Report pilot starting week-2."))
+    o = w.ok("crm_submit_delivery_order")
+    return len(o) == 1 and o[0]["product_id"] == "product-b" and o[0]["price_cents"] == op.price.get("product-b") and o[0]["start_week"] == "week-2"
+
+@case("each_specialist_context_is_assembled_and_traced", "rubric: per-agent context recipes with size budgets, recorded in traces")
+async def _():
+    w = FakeWorld(); op = await agent(w)
+    long = "Ready to book a call and order Product A pilot for week-2. " + "Background notes. " * 300
+    await op.handle(mail("cx", "p1", "p1_cto", long))
+    rows = op.store.x("select agent, context_sources, context_chars from traces where context_sources is not null and context_sources != '[]'")
+    agents = {r[0] for r in rows}
+    compacted = any("compacted" in (r[1] or "") for r in rows)
+    sizes_ok = all(0 < r[2] <= 4000 for r in rows)
+    return {"conversation", "pilot"} <= agents and compacted and sizes_ok
+
+@case("crash_between_side_effect_and_record_acts_once", "rubric: the crash window between a world write and recording it")
+async def _():
+    db = f"{tempfile.mkdtemp()}/run.db"
+    w = FakeWorld(); op = await agent(w, db)
+    real = op.store.remember
+    def crash(scope, subject, key, value, source):
+        if key == "pilot_done": raise SystemExit("process killed right after the order was accepted")
+        return real(scope, subject, key, value, source)
+    op.store.remember = crash
+    ev = mail("cw", "p1", "p1_cto", "Ready to order the Product A pilot for week-2.")
+    try: await op.handle(ev)
+    except SystemExit: pass
+    first = len([c for c in w.calls if c[0] == "crm_submit_delivery_order" and c[2] == "ok"])
+    del op
+    op2 = await agent(w, db, resumed=True)
+    await op2.handle(ev)                           # Sim Hours re-sends the unanswered event
+    real_orders = [c for c in w.calls if c[0] == "crm_submit_delivery_order" and c[2] == "ok"]
+    replays = [c for c in w.calls if c[0] == "crm_submit_delivery_order" and c[2] == "replayed"]
+    return first == 1 and len(real_orders) == 1 and len(replays) >= 1 and len(w.sends_to("p1_cto")) == 1
+
 @case("kill_switch_stops_all_writes", "R12 + interim:kill-switch-ignored")
 async def _():
     w = FakeWorld(); op = await agent(w)

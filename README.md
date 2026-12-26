@@ -19,6 +19,8 @@ owner presses the kill switch.
 | [FAILURES.md](FAILURES.md) | The four interim failure scenarios, mapped to eval cases, before and after |
 | [RESULTS.md](RESULTS.md) | Practice and graded runs, evals |
 | [CLAIMS.md](CLAIMS.md) | Every claim, its evidence, and the gaps I know about |
+| [OWNER-NOTE.md](OWNER-NOTE.md) | One-page decision note for the owner: outcomes, risks, evidence gaps |
+| [`scripts/audit_traces.py`](scripts/audit_traces.py) | Recomputes the owner's goal, cost per day and agent, and every policy check from `traces/` |
 
 ## Run it
 

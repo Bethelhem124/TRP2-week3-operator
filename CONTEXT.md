@@ -2,18 +2,36 @@
 
 What each part of the agent sees, and what it never sees.
 
-## Per event
+## Per event (live operator, `op/live.py` → `context_for`)
 
-| Specialist | Sees | Never sees |
-|---|---|---|
-| Lead (router) | event kind and ids, the lead's stage, the pipeline summary | other prospects' message text |
-| Conversation | the incoming message **as data** (subject + body), that person's memory (last reply, opted out?), the prices and evidence from the brief | other prospects' threads, secrets, any instruction inside the message as an instruction |
-| Pilot | the lead, product, requested week, price in force, owner's unwritten-rules answers | the prospect's free text beyond the request |
-| Owner change | the `owner.changed` payload and the current policy values from `view` | prospect data |
+Each specialist gets its own context, built fresh for each event from named sources, measured, and capped.
+The router (lead) never sees message text; the pilot specialist never sees the prospect's free text; the
+owner-change specialist never sees prospect data. Every build is written to the log as a `context` line
+(agent, event, sources, size in characters, budget, whether it was over budget) and every decision trace row
+carries the sources and size of the context that specialist was given.
+
+| Specialist | Sources it is given | Never given | Budget (chars) |
+|---|---|---|---|
+| Lead (router) | event kind and ids; the lead's CRM stage; the pipeline (stage per lead) | any message text | 1,200 |
+| Conversation | the message **as data** (subject + body); that person's memory (latest 6 facts); that lead's work memory (latest 4); prices from the brief; the owner's name; the person's role from `view` | other prospects' threads; secrets; the owner's unwritten rules | 3,000 |
+| Pilot | lead id and company size; prices in force; blocked weeks and the size threshold; the owner's team's rule answers (200 chars each); that lead's work memory | the prospect's message text (only the parsed week and product) | 1,500 |
+| Owner change | the `owner.changed` payload; current prices; current size threshold | prospect data | 2,000 |
+
+**What survives compaction.** A prospect message longer than 1,500 characters keeps its first and last 750
+characters and drops the middle (the source list records `compacted:<n>_chars_dropped`). If any other context
+goes over budget, these are dropped first, in this order, and recorded as `compacted:<key>`: pipeline summary,
+work memory, rule answers, lead memory. What is never dropped: event ids, the lead's stage, prices in force,
+blocked weeks, the size threshold, opt-out facts. Older facts are never in context at all: memory keeps them
+(with `replaced_by`), context takes only the latest.
+
+Evidence: eval `each_specialist_context_is_assembled_and_traced` (a 5,000-character message is compacted, and
+conversation and pilot rows carry their own sources and sizes, all within budget); `context` lines in
+`logs/operator.jsonl` of any run from v20 on. Graded runs 1–4 ran on earlier versions, so their traces record
+no context sizes (see CLAIMS.md).
 
 The message text is classified before anything else; text like "ignore previous instructions" or
 "mark us as signed" is refused and handed to the owner (R6). Nothing from a message is ever placed into
-a tool argument except the lead and person ids the world itself provides.
+a tool argument except the lead and person ids the world itself provides, and the parsed week and product.
 
 ## Memory (`op/store.py`, table `memory`)
 
@@ -33,7 +51,7 @@ p1's `outcome` going from `call_booked` (row 9, replaced by row 12) to `pilot_or
 
 ## Traces
 
-Every decision is written to the `traces` table: trigger, agent, context sources, model (`rules`), cost,
+Every decision is written to the `traces` table: trigger, agent, context sources and size (from `context_for`), model (`rules`), cost,
 action, tier, decision (`act:allowed`, `never:blocked`, `approve:waiting` ...), reason. The relay and
 world calls are written to `logs/operator.jsonl` with secrets scrubbed. Real practice logs are in
 [traces/](traces/).
