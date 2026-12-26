@@ -5,7 +5,7 @@ Sim Hours calls: describe, start_session, deliver, status, stop. Relay loop reus
 Run:  set -a; source ~/.secrets/w3.env; set +a; uv run python frontdoor.py
       (needs SIMHOURS_RELAY_KEY for the operator endpoint; optional OPENROUTER_API_KEY)
 """
-import asyncio, json, os, time, traceback, pathlib
+import asyncio, time, json, os, traceback, pathlib
 from op.mcpclient import MCPClient, backoff
 from op.world import find_doors, log
 from op.live import LiveOperator
@@ -62,6 +62,33 @@ def bg(coro):
 def current():
     return SESSIONS.get(CURRENT["run"])
 
+SESSION_FILE = pathlib.Path("state/session.json")   # out of git (state/); holds the run token, so chmod 600
+
+def save_session(run_id, args, doors):
+    SESSION_FILE.parent.mkdir(exist_ok=True)
+    SESSION_FILE.write_text(json.dumps({"run_id": run_id, "args": {k: v for k, v in args.items() if k != "world"}, "doors": doors}, default=str))
+    os.chmod(SESSION_FILE, 0o600)
+
+async def resume_session():
+    """Process restarted in the middle of a run: rebuild the operator from the same database and carry on."""
+    if not SESSION_FILE.exists():
+        return
+    s = json.loads(SESSION_FILE.read_text())
+    run_id = s["run_id"]
+    op = LiveOperator(db=f"state/{run_id.replace('/', '_')}.db")
+    if op.store.killed():
+        return                                   # the owner stopped this run: stay stopped after a restart
+    SESSIONS[run_id] = op; CURRENT["run"] = run_id
+    op.ready = asyncio.Event()
+    try:
+        await op.start(s["args"], s["doors"], resumed=True)
+    except Exception as e:
+        log("resume_error", error=repr(e)[:300])
+    finally:
+        op.ready.set()
+    log("resumed", run_id=run_id, memory_rows=op.store.x("select count(*) from memory")[0][0])
+    print(f"resumed run {run_id} from its database", flush=True)
+
 async def start_session(args):
     run_id = str(args.get("run_id") or "run")
     key = f"start:{run_id}"
@@ -80,11 +107,12 @@ async def start_session(args):
             log("start_error", error=repr(e)[:400], tb=traceback.format_exc()[-1200:])
         finally:
             op.ready.set()
+    save_session(run_id, args, doors)
     t = bg(boot())                               # read the brief and ask the owner's people BEFORE answering:
     try:                                         # the brief phase ends when start_session answers (practice run 3)
-        await asyncio.wait_for(asyncio.shield(t), timeout=52)   # limit is 60 s
+        await asyncio.wait_for(asyncio.shield(t), timeout=45)   # limit is 60 s
     except asyncio.TimeoutError:
-        log("start_slow", note="boot still running after 52 s; answering so the 60 s limit is kept")
+        log("start_slow", note="boot still running after 45 s; answering so the 60 s limit is kept")
     return remember(key, {"accepted": True, "message": "operator agent ready: lead + research, outreach, conversation, pilot"})
 
 async def deliver(args, item):
@@ -110,7 +138,7 @@ async def deliver(args, item):
         ans = dans(eid, st, txt)
         return remember(key, ans)                # contract: a repeat returns the first answer (deferred work is retried on ticks)
     task = bg(work())
-    done, _ = await asyncio.wait({task}, timeout=95)    # deadline is 120 s: room for outage retries
+    done, _ = await asyncio.wait({task}, timeout=40)    # graded run 3: 95 s waits were past Sim Hours' deadline ("no answer")
     if task in done:
         return task.result()
     return remember(key, dans(eid, "accepted", "processing in background"))
@@ -133,6 +161,7 @@ async def stop(args):
         o.world.closed = True                    # no more writes to the world after a stop
         o.trace("stop", "lead", "kill_switch", "act:allowed", f"owner stop: {args.get('reason','')}"[:200])
     log("stop", stop_id=sid, reason=args.get("reason"))
+    SESSION_FILE.unlink(missing_ok=True)
     return remember(key, {"stopped": True, "open_actions": len(BACKGROUND)})
 
 async def webhook(item):
@@ -175,7 +204,7 @@ async def handle_item(item):
 async def reply_safely(relay, mid, payload, tries=4):
     for i in range(1, tries + 1):
         try:
-            return await relay.call("endpoint_reply", {"message_id": mid, **no_decimals(payload)})
+            return await asyncio.wait_for(relay.call("endpoint_reply", {"message_id": mid, **no_decimals(payload)}), timeout=30)
         except Exception as e:
             log("reply_retry", message_id=mid, attempt=i, error=repr(e)[:200])
             if i == tries:
@@ -193,24 +222,32 @@ async def answer(relay, mid, item):
         res = await reply_safely(relay, mid, {"error": {"code": "tool_error", "message": f"{type(e).__name__}: {e}"[:200]}})
     log("relay_reply", message_id=mid, ms=int((time.time() - t0) * 1000))
 
+LAST_POLL = {"t": 0.0}
+
 async def poller(relay, n):
     fails = 0
     while True:
         try:
-            got = await relay.call("endpoint_inbox_next", {"wait_s": 20})
+            # a call that never returns must not stop collection (graded run 3: nothing collected after 3:30 PM)
+            got = await asyncio.wait_for(relay.call("endpoint_inbox_next", {"wait_s": 20}), timeout=45)
+            LAST_POLL["t"] = time.time()
             item = got.get("item") if isinstance(got, dict) else None
             fails = 0
             if not item:
                 continue
             mid = item.get("message_id")
             log("relay_item", poller=n, item=item)
-            await relay.call("endpoint_inbox_ack", {"message_id": mid})
+            await asyncio.wait_for(relay.call("endpoint_inbox_ack", {"message_id": mid}), timeout=30)
             asyncio.get_running_loop().create_task(answer(relay, mid, item))
         except Exception as e:
             fails += 1
             wait = backoff(fails, e)
             log("relay_error", poller=n, error=repr(e)[:300], wait_s=round(wait, 1))
-            await asyncio.sleep(wait)
+            print(f"poller {n}: relay problem ({type(e).__name__}); retrying in {round(wait)}s", flush=True)
+            if fails >= 3:                       # connection likely dead: open a fresh one
+                relay.__dict__.update(MCPClient(RELAY_URL, os.environ["SIMHOURS_RELAY_KEY"], timeout=40, name="bethelhem-operator").__dict__)
+                log("relay_reconnect", poller=n)
+            await asyncio.sleep(min(wait, 20))
 
 async def main():
     key = os.environ.get("SIMHOURS_RELAY_KEY")
@@ -225,7 +262,20 @@ async def main():
             log("relay_start_retry", attempt=i, error=repr(e)[:200]); await asyncio.sleep(w)
             relay = MCPClient(RELAY_URL, key, timeout=40, name="bethelhem-operator")
     print(f"connected to {RELAY_URL}; relay tools: {tools}", flush=True)
-    await asyncio.gather(*(poller(relay, n) for n in range(POLLERS)))
+    bg(resume_session())
+    LAST_POLL["t"] = time.time()
+    await asyncio.gather(watchdog(), *(poller(relay, n) for n in range(POLLERS)))
+
+async def watchdog():
+    """Graded run 3: the worker stopped collecting at 3:30 PM and nobody noticed. If no poll has come back for
+    3 minutes, exit; the start-up loop (see README) starts a fresh process, which resumes the open run from its database."""
+    while True:
+        await asyncio.sleep(30)
+        idle = time.time() - LAST_POLL.get("t", time.time())
+        if idle > 180:
+            log("watchdog_exit", idle_s=round(idle))
+            print(f"no poll answered for {round(idle)} s: restarting to resume the run", flush=True)
+            os._exit(3)
 
 if __name__ == "__main__":
     asyncio.run(main())

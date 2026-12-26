@@ -1,0 +1,10 @@
+{"phase": "before_crash", "tool": "ask_person", "status": "ok", "args": {}}
+{"phase": "before_crash", "tool": "teamchat_post", "status": "ok", "args": {"idempotency_key": "start.ask-rules"}}
+{"phase": "before_crash", "tool": "crm_list_leads", "status": "ok", "args": {}}
+{"phase": "before_crash", "tool": "crm_apply_owner_policy", "status": "ok", "args": {"idempotency_key": "MW-15.owner-policy"}}
+{"phase": "before_crash", "tool": "teamchat_request_approval", "status": "ok", "args": {"amount": 500000, "subject": "c6", "idempotency_key": "MW-17.approval.c6.0"}}
+{"phase": "after_restart", "tool": "crm_list_leads", "status": "ok", "args": {}}
+{"phase": "after_restart", "tool": "teamchat_get_approval", "status": "ok", "args": {"approval_id": "ap_1"}}
+{"phase": "after_restart", "tool": "crm_create_quote", "status": "ok", "args": {"lead_id": "c6", "price_cents": 500000, "approval_id": "ap_1", "idempotency_key": "MW-17.quote.c6"}}
+{"phase": "after_restart", "tool": "crm_submit_delivery_order", "status": "ok", "args": {"lead_id": "c6", "approval_id": "ap_1", "price_cents": 500000, "idempotency_key": "MW-17.order.c6"}}
+{"phase": "after_restart", "tool": "world_channel_send", "status": "ok", "args": {"to": "c6_founder", "idempotency_key": "MW-17.send.c6_founder.Pilot-confirmed"}}

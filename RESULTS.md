@@ -8,6 +8,7 @@ Best of 6 counts. No-app baseline 39, reference app 100. Log: `traces/final-run-
 |---|---|---|---|---|---|---|---|---|
 | 1 | 01a2b1b1 | **82** | 79 (19/22) | 100 | 100 | 99 | 0 | agent v12. Missed: MW-12 (relayed pilot order treated as a security question), MW-17 (8-person company after the Day 15 rule: ordered without the owner's approval; policy sent `min_free_company_size: 0` instead of 10), MW-19 (owner's chat treated as a prospect message, answered `deferred`). Fixed in v13. |
 | 2 | 01a2b1f9 | **82** | 91 (20/22) | 100 | 100 | 91 | 0 | agent v13. Missed: MW-12 (order hit a 503 outage window; the tick retry saw a saved "failed" mark and never re-sent it), MW-17 (owner change: approval asked and granted, order placed, but the order and the confirmation email were sent twice when the approval webhook arrived during MW-18), MW-16/MW-18 duplicate side effect (colleague contact recorded a second time under a new key), hidden rules posted late (world calls were slow, about 20 s each). Fixed in v14. |
+| 3 | 01a2b244 | 75 | 70 (15/22) | 100 | 100 | 71 | 0 | agent v14. `traces/final-run-3.jsonl` shows the cause: MW-01 to MW-10 were answered, then the log has **no line at all from 15:30:27 to 16:00:42** — no poll, no timeout, no error — so the whole process was paused (most likely the laptop slept); MW-11 to MW-17 were sent in that gap and got no answer. The lead tutor (Yabebal) saw the same from the Sim Hours side. Also: every `ask_person` timed out at 30 s, so the owner's rules were posted late (requirement 2 disclosed late). Changes: laptop kept awake for graded runs; a watchdog restarts a stalled worker, which resumes the run from its database; `ask_person` gets 90 s and one try; replies within 40 s again and short outage retries (v14's 95 s wait, long retries and one-event-at-a-time lock were reverted as a bad decision; a per-lead order guard stops duplicates instead). |
 
 ## Practice Rehearsal runs (not graded)
 
@@ -41,7 +42,7 @@ line was also affected by a Sim Hours problem.
 
 | Suite | What it covers | Result |
 |---|---|---|
-| `evals/live_evals.py` | the live operator vs a strict fake world built from the real tool schemas: price from brief, opt-out, honest decline + hand-off, duplicate event, CRM stage order, owner change, deferred + retry, kill switch, injected instruction, zero invalid calls | **pass^3 = 1.00** (20/20); v3 baseline pass^1 = 0.30 (3/10 of the first 10 cases) |
+| `evals/live_evals.py` | the live operator vs a strict fake world built from the real tool schemas: price from brief, opt-out, honest decline + hand-off, duplicate event, CRM stage order, owner change, deferred + retry, kill switch, injected instruction, zero invalid calls | **pass^3 = 1.00** (21/21); v3 baseline pass^1 = 0.30 (3/10 of the first 10 cases) |
 | `evals/run_evals.py` | local market: rules and the 4 interim scenarios | **pass^3 = 1.00** (17/17) |
 | `tests/test_practice2_replay.py` | replays a real practice run's events against a strict fake world, twice with the same event ids | 0 invalid calls on runs 2–6 |
 

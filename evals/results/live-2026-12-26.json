@@ -173,6 +173,16 @@
       "pass_k": true
     },
     {
+      "case": "restart_mid_run_resumes_with_new_price_and_acts_once",
+      "source": "memory: a crash while the owner's approval is pending (found while checking v14)",
+      "trials": [
+        true,
+        true,
+        true
+      ],
+      "pass_k": true
+    },
+    {
       "case": "kill_switch_stops_all_writes",
       "source": "R12 + interim:kill-switch-ignored",
       "trials": [

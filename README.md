@@ -25,7 +25,7 @@ owner presses the kill switch.
 ```bash
 uv venv && source .venv/bin/activate && uv pip install -r requirements.txt
 set -a; source ~/.secrets/w3.env; set +a      # SIMHOURS_RELAY_KEY (never committed)
-python frontdoor.py                            # connects out to the Sim Hours relay; waits for runs
+while true; do python frontdoor.py; sleep 3; done   # connects out to the relay; if the worker gets stuck the watchdog exits and this loop restarts it, resuming the open run
 ```
 
 Tests and evals (no network needed):

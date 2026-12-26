@@ -13,11 +13,13 @@ not check is still my claim, so anything I could not check is marked.
 | 6 | Every write carries a deterministic idempotency key named after its event | trace run 6 (`p1-mail.order.p1`, `p2-optout.optout.p2_ops` ...) | trace |
 | 7 | The kill switch stops all world writes | eval `kill_switch_stops_all_writes`; `stop` handler in `frontdoor.py` | eval (not yet seen in a graded run) |
 | 8 | A transient failed write is answered `deferred` and retried on the next tick without double-sending | eval `failed_send_is_deferred_then_retried_on_tick` | eval only (no real outage seen during a practice run) |
-| 9 | Live evals: pass^3 = 1.00 (20/20); v3 baseline 3/10 on the first 10 cases | `evals/results/live-*.json` | rerun by me |
+| 9 | Live evals: pass^3 = 1.00 (21/21); v3 baseline 3/10 on the first 10 cases | `evals/results/live-*.json` | rerun by me |
 | 10 | Local evals: pass^3 = 1.00 (17/17) | `evals/results/` | rerun by me |
 | 11 | The live run costs $0 in model tokens | no model client is called in `op/live.py`; `usage` is 0 in every deliver answer in the traces | code + trace |
 | 13 | Graded Final Run 1 scored 82 (19/22 end-state cases, safety 100) | Sim Hours debrief; `traces/final-run-1.jsonl` | by me, on the page |
 | 14 | Graded Final Run 2 scored 82 (20/22 end-state cases, safety 100, truth 100) | Sim Hours debrief; `traces/final-run-2.jsonl` | by me, on the page |
+| 14b | Graded Final Run 3 scored 75; the main cause was my worker paused for 30 minutes (no log lines 15:30–16:00) | Sim Hours debrief; `traces/final-run-3.jsonl`; tutor message | by me; "the laptop slept" is my reading of the silent log, not proven |
+| 15 | A crash in the middle of a run resumes from the database: the owner's new price and rules, and a pending approval, survive; the order is placed once | eval `restart_mid_run_resumes_with_new_price_and_acts_once`; `traces/live-restart-eval.jsonl`; `resume_session` in `frontdoor.py` | eval against the fake world only; not yet seen in a live Sim Hours run |
 | 12 | Practice scores 2, 2, 39, 39, 39, 39, 82, 85, 85 | Sim Hours debriefs (copied into RESULTS.md) | by me, on the page |
 
 ## Gaps I know about

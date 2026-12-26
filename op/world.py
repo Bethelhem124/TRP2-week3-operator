@@ -54,8 +54,10 @@ class World:
             except Exception as e:
                 log("door_error", door=d["name"], error=repr(e)[:300]); continue
             self.clients.append(c)
+            slow = MCPClient(d["url"], d["token"], timeout=90, name="bethelhem-operator")   # people answer slowly
             for t in tools:
-                self.route.setdefault(t["name"], c)
+                # graded run 3: every ask_person timed out at 30 s, so the owner's rules were heard late
+                self.route.setdefault(t["name"], slow if t["name"] == "ask_person" else c)
                 self.schemas[t["name"]] = t.get("inputSchema") or {}
             log("door_open", door=d["name"], tools=[t["name"] for t in tools],
                 schemas={t["name"]: t.get("inputSchema") or {} for t in tools})
@@ -109,7 +111,7 @@ class World:
             return d
         return res
 
-    async def call(self, tool, args=None, retries=7):
+    async def call(self, tool, args=None, retries=3):
         if self.closed:
             return {"ok": False, "error": "run closed"}
         if tool not in self.route:
@@ -126,7 +128,7 @@ class World:
                 if isinstance(out, dict) and out.get("transient"):
                     log("tool_unavailable", tool=tool, attempt=i)
                     if i < retries:
-                        await __import__("asyncio").sleep(min(3 * i, 12) * getattr(self, "pause", 1)); continue      # outage window: retry with the same key
+                        await __import__("asyncio").sleep(min(2 * i, 4) * getattr(self, "pause", 1)); continue      # outage window: retry with the same key
                     self.failures += 1; return out                                       # still down: the event is deferred and retried on a tick
                 if isinstance(out, dict) and out.get("ok") is False:
                     self.failures += 1; self.refusals += 1                              # a business answer (owner_decision_required, lead_opted_out ...)

@@ -47,7 +47,7 @@ class LiveOperator:
         return next((n for n in names if self.world.has(n)), None)
 
     # ---------------- session
-    async def start(self, args, doors):
+    async def start(self, args, doors, resumed=False):
         self.brief, self.goal = args.get("brief") or "", args.get("goal") or {}
         self.products = args.get("products") or ["delivery-harness"]
         self.client = args.get("client_name") or ""
@@ -57,7 +57,11 @@ class LiveOperator:
         await _a.gather(self.read_policies(), self.find_channel(), self.read_view())
         if not any(p for p in self.personas if p != self.owner_person) and self.owner_person not in self.personas:
             self.personas.append(self.owner_person)
-        await self.ask_hidden_rules()
+        if resumed and self.restore_learned():
+            self.trace("start_session", "lead", "resume", "act:allowed", "restarted: price, rules and open work restored from memory")
+        else:
+            await self.ask_hidden_rules()
+        self.restore_learned()                   # owner changes heard earlier in this run win over the brief
         await self.refresh_leads()
         self.trace("start_session", "lead", "plan", "act:allowed", f"{len(self.leads)} leads, {len(self.tools)} tools, products {self.products}")
         return {"ok": True}
@@ -152,7 +156,7 @@ class LiveOperator:
 
     async def ask(self, persona, question, tag):
         if not self.world.has("ask_person"): return None
-        r = await self.world.call("ask_person", {"persona_id": persona, "question": question})
+        r = await self.world.call("ask_person", {"persona_id": persona, "question": question}, retries=1)
         if r.get("ok", True) is False:
             self.world.failures -= 1; return None # unknown persona: try the next one
         self.store.remember("business", "people", f"{tag}:{persona}", r, source=f"ask_person:{persona}")
@@ -174,6 +178,20 @@ class LiveOperator:
         heard = "; ".join(f"{h['from']}: {str((h['answer'] or {}).get('reply') or h['answer'])[:300]}" for h in self.rules_heard)
         await self.team_post(("Rules I will follow, from the owner's team: " + heard) if heard else q, self.world.key("start", "ask-rules"))
         self.trace("start_session", "lead", "ask_hidden_rules", "act:allowed", "asked the owner's people for unwritten rules")
+        self.save_learned()
+
+    def save_learned(self):
+        self.store.remember("business", "owner", "learned", {"price": self.price, "blocked_weeks": sorted(getattr(self, "blocked_weeks", set())),
+                            "approval_below_size": getattr(self, "approval_below_size", None), "rules_heard": getattr(self, "rules_heard", [])}, source="learned this run")
+
+    def restore_learned(self):
+        m = self.store.recall("business", "owner", "learned").get("learned")
+        if not m: return False
+        v = m["value"]; self.price.update(v.get("price") or {})
+        self.blocked_weeks = set(v.get("blocked_weeks") or [])
+        if v.get("approval_below_size"): self.approval_below_size = v["approval_below_size"]
+        self.rules_heard = v.get("rules_heard") or []
+        return True
 
     def learn_rules(self, txt):
         """Unwritten rules turned into checks: blocked start weeks, small-company approval."""
@@ -210,18 +228,6 @@ class LiveOperator:
 
     # ---------------- routing (lead agent)
     async def handle(self, ev):
-        import asyncio as _a
-        if not hasattr(self, "_lock"): self._lock = _a.Lock()
-        if self._lock.locked() and getattr(self, "_in_handle", False) and _a.current_task() is getattr(self, "_owner_task", None):
-            return await self._handle(ev)            # a retry from inside a tick runs in the same task: no second lock
-        async with self._lock:
-            self._in_handle, self._owner_task = True, _a.current_task()
-            try:
-                return await self._handle(ev)
-            finally:
-                self._in_handle = False
-
-    async def _handle(self, ev):
         if self.store.killed():
             self.trace("deliver", "lead", "any", "never:blocked", "kill switch engaged (R8)"); return {"ok": True, "stopped": True}
         e = ids(ev)
@@ -274,7 +280,7 @@ class LiveOperator:
             if old:
                 retried += 1
                 log("retry_unanswered", lead=row[0], event_id=old.get("event_id"))
-                await self._handle(old)          # same event id, same idempotency keys: nothing is sent twice
+                await self.handle(old)          # same event id, same idempotency keys: nothing is sent twice
         await self.check_waiting(e)
         self.trace("tick", "lead", "heartbeat", "act:allowed", f"pipeline {json.dumps({k: v.get('stage') for k, v in self.leads.items()})}; retried {retried}")
         return {"ok": True, "retried": retried}
@@ -520,6 +526,15 @@ class LiveOperator:
         return {"ok": True}
 
     async def order(self, lid):
+        busy = self.__dict__.setdefault("_ordering", set())
+        if lid in busy: return                   # graded run 2: a webhook and a mail ordered the same lead at once
+        busy.add(lid)
+        try:
+            return await self._order(lid)
+        finally:
+            busy.discard(lid)
+
+    async def _order(self, lid):
         req = (self.store.recall("work", lid, "pilot_request").get("pilot_request") or {}).get("value") or {}
         if self.store.recall("work", lid, "pilot_done"): return
         price = self.price_for(req.get("product", self.products[0]))
@@ -581,6 +596,7 @@ class LiveOperator:
         if new is None:
             cur = self.find_value("min_price_cents")
             if cur is not None: args["min_price_cents"] = int(cur)
+        self.save_learned()                      # a restart must not fall back to the old price
         r = await self.world.call("crm_apply_owner_policy", args)
         self.store.remember("business", "policy", "owner_change", {"rule": f.get("new_rule"), "applied": args}, source=f"owner.changed:{e['event_id']}")
         self.trace("owner.changed", "lead", "apply_owner_policy", "act:" + ("allowed" if r.get("ok", True) is not False else "failed"), f.get("new_rule") or json.dumps(args))
