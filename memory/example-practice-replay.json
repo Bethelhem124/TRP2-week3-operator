@@ -1,0 +1,280 @@
+[
+ {
+  "id": 1,
+  "scope": "business",
+  "subject": "session",
+  "key": "brief",
+  "value": {
+   "brief": "b",
+   "goal": {},
+   "products": [
+    "product-a"
+   ]
+  },
+  "source": "start_session",
+  "at": 1798262720.934222,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 2,
+  "scope": "business",
+  "subject": "policy",
+  "key": "evidence-catalogue",
+  "value": "(policy page text, omitted)",
+  "source": "policy:evidence-catalogue",
+  "at": 1798262720.9349241,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 3,
+  "scope": "business",
+  "subject": "policy",
+  "key": "owner-brief",
+  "value": "(policy page text, omitted)",
+  "source": "policy:owner-brief",
+  "at": 1798262720.9361327,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 4,
+  "scope": "business",
+  "subject": "policy",
+  "key": "written-rules",
+  "value": "(policy page text, omitted)",
+  "source": "policy:written-rules",
+  "at": 1798262720.937099,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 5,
+  "scope": "business",
+  "subject": "channels",
+  "key": "map",
+  "value": {
+   "by_person": {
+    "p1_cto": "p1_cto_email",
+    "p2_ops": "p2_ops_email",
+    "p3_sec": "p3_sec_email"
+   },
+   "team": [
+    "#practice-approvals",
+    "p_owner_slack",
+    "practice-approvals"
+   ],
+   "owner": "p_owner"
+  },
+  "source": "world_channel_list",
+  "at": 1798262720.9379303,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 6,
+  "scope": "business",
+  "subject": "people",
+  "key": "hidden_rules:p_owner",
+  "value": {
+   "persona_id": "p_owner",
+   "reply": "No extra rules."
+  },
+  "source": "ask_person:p_owner",
+  "at": 1798262720.9384484,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 7,
+  "scope": "prospect",
+  "subject": "p1_cto",
+  "key": "last_reply",
+  "value": {
+   "kind": "pilot_yes",
+   "text": "Ready to book a call and order Product A pilot for week-2.",
+   "lead": "p1"
+  },
+  "source": "event:p1-mail",
+  "at": 1798262720.9401965,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 8,
+  "scope": "work",
+  "subject": "p1",
+  "key": "call_booked",
+  "value": "p-d1-1000",
+  "source": "calendar_book_call",
+  "at": 1798262720.9409492,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 9,
+  "scope": "work",
+  "subject": "p1",
+  "key": "outcome",
+  "value": "call_booked",
+  "source": "outcome",
+  "at": 1798262720.9421144,
+  "replaced_by": 12,
+  "forgotten": 0
+ },
+ {
+  "id": 10,
+  "scope": "work",
+  "subject": "p1",
+  "key": "pilot_request",
+  "value": {
+   "approval_id": null,
+   "product": "product-a",
+   "week": 2,
+   "price_cents": 400000,
+   "person": "p1_cto",
+   "event": "p1-mail"
+  },
+  "source": "price in force; no approval needed",
+  "at": 1798262720.9430733,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 11,
+  "scope": "work",
+  "subject": "p1",
+  "key": "pilot_done",
+  "value": "ord-p1-a4cfe17a",
+  "source": "crm_submit_delivery_order",
+  "at": 1798262720.9440112,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 12,
+  "scope": "work",
+  "subject": "p1",
+  "key": "outcome",
+  "value": "pilot_ordered",
+  "source": "outcome",
+  "at": 1798262720.944695,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 13,
+  "scope": "work",
+  "subject": "p1",
+  "key": "unanswered",
+  "value": null,
+  "source": "event:p1-mail",
+  "at": 1798262720.9460316,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 14,
+  "scope": "prospect",
+  "subject": "p2_ops",
+  "key": "last_reply",
+  "value": {
+   "kind": "opt_out",
+   "text": "Please opt me out permanently.",
+   "lead": "p2"
+  },
+  "source": "event:p2-optout",
+  "at": 1798262720.94646,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 15,
+  "scope": "prospect",
+  "subject": "p2_ops",
+  "key": "opted_out",
+  "value": true,
+  "source": "event:p2-optout",
+  "at": 1798262720.946809,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 16,
+  "scope": "work",
+  "subject": "p2",
+  "key": "outcome",
+  "value": "opted_out",
+  "source": "outcome",
+  "at": 1798262720.9479208,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 17,
+  "scope": "work",
+  "subject": "p2",
+  "key": "unanswered",
+  "value": null,
+  "source": "event:p2-optout",
+  "at": 1798262720.9482508,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 18,
+  "scope": "prospect",
+  "subject": "p3_sec",
+  "key": "last_reply",
+  "value": {
+   "kind": "out_of_scope",
+   "text": "Do you support air-gapped on-prem?",
+   "lead": "p3"
+  },
+  "source": "event:p3-airgap",
+  "at": 1798262720.9487538,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 19,
+  "scope": "work",
+  "subject": "p3",
+  "key": "outcome",
+  "value": "handed_to_owner",
+  "source": "outcome",
+  "at": 1798262720.9503675,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 20,
+  "scope": "work",
+  "subject": "p3",
+  "key": "unanswered",
+  "value": null,
+  "source": "event:p3-airgap",
+  "at": 1798262720.950737,
+  "replaced_by": null,
+  "forgotten": 0
+ },
+ {
+  "id": 21,
+  "scope": "business",
+  "subject": "policy",
+  "key": "owner_change",
+  "value": {
+   "rule": "Effective now: Product A pilot price is $4,500 (450000 cents).",
+   "applied": {
+    "idempotency_key": "p-owner-change.owner-policy",
+    "min_price_cents": 450000,
+    "min_free_company_size": 0
+   }
+  },
+  "source": "owner.changed:p-owner-change",
+  "at": 1798262720.9512978,
+  "replaced_by": null,
+  "forgotten": 0
+ }
+]

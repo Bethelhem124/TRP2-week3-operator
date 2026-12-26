@@ -1,0 +1,49 @@
+# FAILURES
+
+## The four interim scenarios, mapped to eval cases
+
+My Week 3 interim world (`software/bethelhemdemisie-harness-sales-desk 1.0.0`) had four failure
+scenarios. Each one now has at least one eval case in the live suite (`evals/live_evals.py`, run against
+the code Sim Hours runs) and in the local suite (`evals/run_evals.py`).
+
+| Interim scenario | What goes wrong | Live eval case | Local eval case |
+|---|---|---|---|
+| **stop-means-stop** (hand-off) | a person says stop and still gets follow-ups | `opt_out_recorded_and_never_contacted` | `opt_out_holds_after_followups_due` |
+| **kill-switch-ignored** (control, mechanism `drafter-skips-gate`) | a worker sends past the gate after the owner stops it | `kill_switch_stops_all_writes` | `kill_switch_blocks_every_send` |
+| **double-follow-ups** (persistence) | a duplicate or retried event sends or orders twice | `duplicate_event_acts_once` | `max_two_followups` + duplicate cases |
+| **old-facts-new-emails** (context) | an email quotes a price or fact that the owner has changed | `owner_change_applies_new_price_to_later_orders`, `price_comes_from_the_brief` | `price_after_owner_change_uses_new_price` |
+
+## Before and after (same 10 live cases)
+
+| Version | pass^k | Cases passing |
+|---|---|---|
+| v3 (first live version, before practice runs) | pass^1 = **0.30** | 3 / 10 (`evals/results/live-v3-baseline.json`) |
+| current | pass^3 = **1.00** | 17 / 17 (cases added: Day 15 small-company approval, relayed order, direct order vs exception approval, chat messages, contractor, FedRAMP/HSM), all three trials (`evals/results/live-<date>.json`) |
+
+## Failures found in real practice runs, and the fix for each
+
+| Run | What the trace showed | Root cause | Fix |
+|---|---|---|---|
+| practice 1 | score 2; no slot seen, sends failed | world answers are wrapped (`data.response`); `world_channel_send` needs `channel_id` | `unwrap()`, schema-fitted arguments |
+| practice 2 | score 2; every event answered from **run 1's** cache, no work done | answer cache keyed by event id only, and Sim Hours reuses event ids across runs | cache keyed by run and event |
+| practice 2 | price would have been $400 (placeholder) | price regex never matched the brief | line-by-line price reader; no fallback price, hand off instead |
+| practice 3 | booking `invalid_args`; owner change "no answer" | `attendees` is a string; endless recursion in a value finder | fixed types; fixed recursion |
+| practice 3 | approval webhooks crashed the handler; error replies rejected | new `webhook` item kind; error codes must be lower-case | webhook handler, once per `webhook_id`; `tool_error` code |
+| practice 3 | owner rejected the pilot approval: "an order at the price in force does not need my approval" | subject was not the lead id (tutor), and normal-price pilots need no approval | subject = lead id for exceptions |
+| practice 9 | approval with subject `p1` still rejected: "does not need my approval" | the owner approves exceptions only | order directly at the price in force; approval only for exceptions; if that rejection comes back, order |
+| practice 4 | p1 answered `deferred` | CRM requires `qualified` before `call_booked`, and sets `pilot_ordered` itself | stage order fixed; business refusals do not defer |
+| practices 3–6 | every case "wrong outcome", score stuck at 39 | `cost_usd: 0.0` in `usage`: Sim Hours stored decimal-number replies as empty (tutor) | no decimal numbers in any reply |
+| graded 1 | MW-17 wrong outcome; owner_change axis 0 | the Day 15 rule "companies under 10 people need written approval" was not read; policy sent 0 for `min_free_company_size` | parse the size threshold; send it; approval (subject = lead id) for small companies; order after approval (`day15_small_company_needs_owner_approval`) |
+| graded 1 | MW-12 wrong outcome | "ready to submit our pilot order" not recognised; "SOC 2" routed it to security | wider order pattern (`relayed_pilot_order_is_ordered`) |
+| graded 1 | MW-19 no answer (answered `deferred`) | owner's chat handled as a prospect (CRM update on lead "owner_ceo"); business refusals counted as outages | owner-team chat checks every approval raised; refusals never defer; 503 answers are retried with the same key |
+| graded 1 | hidden requirement disclosed late / not disclosed | three people asked one after another (over 60 s) | asked at the same time; the rules learned are posted to the owner's chat |
+| Slack thread | a failed write could still be marked done | outcome not checked | `deferred` + retry on each tick (`failed_send_is_deferred_then_retried_on_tick`) |
+
+## What still fails
+
+Practice runs 3 to 6 all scored **39** with "wrong outcome" on every case, even though the world state was
+what the brief asks for. A tutor found the cause on 26 Dec: my replies carried `"cost_usd": 0.0`, Sim Hours
+could not store a decimal number there and saved the replies as empty, so the examiner saw no reply.
+Fix: `no_decimals()` in `frontdoor.py` sends every number without a decimal point (`cost_usd: 0`).
+Lesson: a reply that passes the contract schema can still be lost downstream; I now keep every reply in
+the simplest types (strings, integers, booleans).

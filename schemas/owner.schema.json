@@ -1,0 +1,13 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"owner","type":"object",
+ "required":["id","version","name","goal","approves","rules"],
+ "properties":{
+  "id":{"type":"string"},"version":{"type":"integer","minimum":1},"name":{"type":"string"},
+  "contact":{"type":"string"},
+  "goal":{"type":"object","required":["text","measure","target","by_week"],
+          "properties":{"text":{"type":"string"},"measure":{"type":"string"},"target":{"type":"integer"},"by_week":{"type":"integer"}}},
+  "approves":{"type":"array","items":{"type":"string"}},
+  "voice":{"type":"string"},
+  "rules":{"type":"array","minItems":10,"items":{"type":"object","required":["id","text","owner","scope","tier"],
+     "properties":{"id":{"type":"string","pattern":"^R[0-9]+$"},"text":{"type":"string"},"owner":{"type":"string"},
+                   "scope":{"type":"string"},"tier":{"enum":["act","act_notify","approve","never"]},
+                   "action":{"type":"string"},"date":{"type":"string"}}}}}}

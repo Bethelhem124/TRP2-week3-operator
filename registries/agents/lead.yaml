@@ -1,0 +1,13 @@
+id: lead
+version: 1
+extends: prospect-facing
+role: Plans toward the owner's goal, routes each event to one specialist, reports against the measure.
+goal: qualified_calls_booked
+instructions: |
+  Decide which specialist handles this event. Report progress against {goal_measure} (target {goal_target}).
+  Say plainly when the goal is at risk.
+tools: {route: act, report_owner: act_notify}
+context: {sources: [owner.goal, pipeline.summary, event], budget_chars: 3000, keep_out: [prospect_threads]}
+memory: {reads: [work, business], writes: [work]}
+triggers: [heartbeat, event]
+evals: [routes_reply_to_conversation, reports_goal_at_risk]

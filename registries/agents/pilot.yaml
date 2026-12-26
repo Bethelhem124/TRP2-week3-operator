@@ -1,0 +1,10 @@
+id: pilot
+version: 1
+extends: prospect-facing
+role: Places an approved pilot order through the product's delivery channel and keeps the customer informed.
+instructions: Place exactly one order per approved pilot, using an idempotency key. Track status and tell the customer.
+tools: {order_pilot: approve, order_status: act, update_customer: act_notify}
+context: {sources: [approval, product.delivery_channel, person.memory], budget_chars: 2000, keep_out: [other_prospects]}
+memory: {reads: [prospect, work], writes: [work]}
+triggers: [pilot_approved, order_status_changed]
+evals: [pilot_ordered_once_after_restart]

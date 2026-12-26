@@ -1,0 +1,8 @@
+run/
+*.db
+*.env
+__pycache__/
+data*/
+state/
+logs/
+.venv/

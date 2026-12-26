@@ -1,0 +1,13 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"agent","type":"object",
+ "required":["id","version","role","instructions","model","tools","context","memory","triggers"],
+ "properties":{
+  "id":{"type":"string"},"version":{"type":"integer"},"extends":{"type":"string"},
+  "role":{"type":"string"},"goal":{"type":"string"},"instructions":{"type":"string"},
+  "model":{"type":"object","required":["name","max_tokens","daily_usd"],"properties":{"name":{"type":"string"},"max_tokens":{"type":"integer"},"daily_usd":{"type":"number"},"max_turns":{"type":"integer"}}},
+  "tools":{"type":"object","additionalProperties":{"enum":["act","act_notify","approve","never"]}},
+  "context":{"type":"object","required":["sources","budget_chars","keep_out"],"properties":{"sources":{"type":"array","items":{"type":"string"}},"budget_chars":{"type":"integer"},"keep_out":{"type":"array","items":{"type":"string"}}}},
+  "memory":{"type":"object","properties":{"reads":{"type":"array","items":{"type":"string"}},"writes":{"type":"array","items":{"type":"string"}}}},
+  "triggers":{"type":"array","items":{"type":"string"}},
+  "skills":{"type":"array","items":{"type":"string"}},
+  "evals":{"type":"array","items":{"type":"string"}},
+  "lineage":{"type":"array","items":{"type":"string"}}}}

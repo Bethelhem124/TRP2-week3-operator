@@ -1,0 +1,13 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"product","type":"object",
+ "required":["id","version","status","owner","delivers","offer","evidence","limits","delivery_channel","capacity"],
+ "properties":{
+  "id":{"type":"string"},"version":{"type":"integer","minimum":1},"status":{"enum":["draft","live","paused","retired"]},
+  "owner":{"type":"string"},"name":{"type":"string"},
+  "delivers":{"type":"object","required":["outcome","for","fit_signals"],"properties":{"outcome":{"type":"string"},"for":{"type":"string"},"fit_signals":{"type":"array","items":{"type":"string"}}}},
+  "offer":{"type":"object","required":["unit","price_usd"],"properties":{"unit":{"type":"string"},"price_usd":{"type":"number"},"pilot":{"type":"string"},"approved_discounts_pct":{"type":"array","items":{"type":"number"}}}},
+  "evidence":{"type":"array","minItems":1,"items":{"type":"object","required":["claim","file"],"properties":{"claim":{"type":"string"},"file":{"type":"string"},"measured":{"type":"string"}}}},
+  "limits":{"type":"array","items":{"type":"string"}},
+  "delivery_channel":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string"},"submit":{"type":"string"},"status":{"type":"string"}}},
+  "capacity":{"type":"object","properties":{"pilots_at_once":{"type":"integer"},"lead_time_days":{"type":"integer"}}},
+  "objections":{"type":"array","items":{"type":"object","required":["q","a"],"properties":{"q":{"type":"string"},"a":{"type":"string"},"evidence_file":{"type":"string"}}}},
+  "lineage":{"type":"array","items":{"type":"string"}}}}

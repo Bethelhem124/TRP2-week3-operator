@@ -1,0 +1,28 @@
+id: delivery-harness
+version: 1
+status: live
+owner: bethelhem
+name: Delivery harness (as a service)
+delivers:
+  outcome: A written change request becomes a tested, merged change.
+  for: Small software teams (5 to 30 engineers) with a backlog they cannot clear.
+  fit_signals: [backlog over 50 tickets, hiring freeze, deadlines slipping]
+offer:
+  unit: accepted change
+  price_usd: 400
+  pilot: Paid pilot of up to 5 accepted changes, one pilot at a time.
+  approved_discounts_pct: []
+evidence:
+  - {claim: "Every change passes the team's test gate before delivery.", file: "TRP2-week2-harness/DESIGN.md#checks-and-gate", measured: "2026-12-19"}
+  - {claim: "Deliveries are recorded exactly once, with a delivery record per order.", file: "TRP2-week2-harness/deliveries/", measured: "2026-12-19"}
+  - {claim: "Scored 90 (high) on the Sim Hours Larkspur run.", file: "TRP2-week2-harness/RESULTS.md", measured: "2026-12-19"}
+limits:
+  - Not tested on mobile (iOS/Android) code bases.
+  - No on-premises hosting; runs on the owner's machine.
+  - One pilot at a time.
+delivery_channel: {kind: factory_contract_v1, submit: submit_order, status: order_status}
+capacity: {pilots_at_once: 1, lead_time_days: 2}
+objections:
+  - {q: "Who reviews the code?", a: "Every change passes your test gate and comes as a pull request your team reviews and merges.", evidence_file: "TRP2-week2-harness/DESIGN.md#checks-and-gate"}
+  - {q: "Is it secure?", a: "That is a question for the owner; I will pass it on with your details.", evidence_file: ""}
+lineage: ["v1 2026-12-24 created from Week 2 results"]

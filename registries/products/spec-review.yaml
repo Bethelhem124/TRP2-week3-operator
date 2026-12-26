@@ -1,0 +1,16 @@
+id: spec-review
+version: 1
+status: live
+owner: bethelhem
+name: Spec review sprint
+delivers:
+  outcome: A two-day written review of a team's specs with clear, testable acceptance criteria.
+  for: Teams whose tickets are vague or keep coming back.
+  fit_signals: [rework, vague tickets]
+offer: {unit: sprint, price_usd: 600, approved_discounts_pct: []}
+evidence:
+  - {claim: "Specs are rewritten as testable acceptance criteria.", file: "TRP2-week2-harness/molds/", measured: "2026-12-19"}
+limits: [Written review only; no code changes.]
+delivery_channel: {kind: owner_manual}
+capacity: {pilots_at_once: 2, lead_time_days: 3}
+lineage: ["v1 2026-12-24 second product to show a product is an entry, not code"]
