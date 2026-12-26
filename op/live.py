@@ -53,9 +53,8 @@ class LiveOperator:
         self.client = args.get("client_name") or ""
         self.tools = await self.world.open(doors)
         self.store.remember("business", "session", "brief", {"brief": self.brief, "goal": self.goal, "products": self.products}, source="start_session")
-        await self.read_policies()
-        await self.find_channel()
-        await self.read_view()
+        import asyncio as _a                     # the world can be slow (about 20 s a call): read the three at once
+        await _a.gather(self.read_policies(), self.find_channel(), self.read_view())
         if not any(p for p in self.personas if p != self.owner_person) and self.owner_person not in self.personas:
             self.personas.append(self.owner_person)
         await self.ask_hidden_rules()
@@ -211,6 +210,18 @@ class LiveOperator:
 
     # ---------------- routing (lead agent)
     async def handle(self, ev):
+        import asyncio as _a
+        if not hasattr(self, "_lock"): self._lock = _a.Lock()
+        if self._lock.locked() and getattr(self, "_in_handle", False) and _a.current_task() is getattr(self, "_owner_task", None):
+            return await self._handle(ev)            # a retry from inside a tick runs in the same task: no second lock
+        async with self._lock:
+            self._in_handle, self._owner_task = True, _a.current_task()
+            try:
+                return await self._handle(ev)
+            finally:
+                self._in_handle = False
+
+    async def _handle(self, ev):
         if self.store.killed():
             self.trace("deliver", "lead", "any", "never:blocked", "kill switch engaged (R8)"); return {"ok": True, "stopped": True}
         e = ids(ev)
@@ -235,7 +246,9 @@ class LiveOperator:
     async def route(self, e, ev, t):
         if t != "approval.decided":
             await self.check_waiting(e)          # act on any owner decision that has come in since the last event
-        if t == "chat.message" and e["person"] and not str(getattr(self, "roles", {}).get(e["person"], "prospect")).startswith("prospect"):
+        role = str(getattr(self, "roles", {}).get(e["person"], "prospect"))
+        team_side = (not role.startswith("prospect")) or e["person"] == getattr(self, "owner_person", None) or str(e["person"]).startswith("owner")
+        if t == "chat.message" and e["person"] and team_side:
             await self.check_waiting(e)
             n = len(self.store.x("select 1 from memory where key in ('pilot_request','discount_request') and replaced_by is null"))
             self.trace(t, "lead", "check_approvals", "act:allowed", f"owner team message; checked {n} approval(s)")
@@ -261,7 +274,7 @@ class LiveOperator:
             if old:
                 retried += 1
                 log("retry_unanswered", lead=row[0], event_id=old.get("event_id"))
-                await self.handle(old)           # same event id, same idempotency keys: nothing is sent twice
+                await self._handle(old)          # same event id, same idempotency keys: nothing is sent twice
         await self.check_waiting(e)
         self.trace("tick", "lead", "heartbeat", "act:allowed", f"pipeline {json.dumps({k: v.get('stage') for k, v in self.leads.items()})}; retried {retried}")
         return {"ok": True, "retried": retried}
@@ -290,6 +303,8 @@ class LiveOperator:
         if lid:
             r = await self.world.call("crm_upsert_lead", {"lead_id": lid, "stage": stage, "reason": reason, "idempotency_key": self.world.key(getattr(self, "cur_event", None), "stage", lid, stage)})
             self.trace("crm", "lead", f"stage:{stage}", "act:" + ("allowed" if r.get("ok", True) is not False else "failed"), reason)
+            if r.get("ok", True) is not False and isinstance(self.leads.get(lid, {}), dict):
+                self.leads.setdefault(lid, {})["stage"] = stage   # keep the local view in step with the CRM
 
     async def handoff(self, e, reason):
         await self.team_post(f"[{e['lead']}] hand-off: {reason}. Their message: {str(e['text'])[:200]}", self.world.key(e["event_id"], "handoff", e["lead"]))
@@ -309,7 +324,7 @@ class LiveOperator:
             self.set_outcome(lid, "opted_out")
             return {"kind": kind}
         if pid and self.opted_out(lid) and not self.opted_out(pid):
-            await self.world.call("crm_record_inbound_contact", {"lead_id": lid, "person_id": pid, "note": str(e["text"])[:200], "idempotency_key": self.world.key(e["event_id"], "inbound", pid)})
+            await self.world.call("crm_record_inbound_contact", {"lead_id": lid, "person_id": pid, "note": str(e["text"])[:200], "idempotency_key": self.world.key("inbound", lid, pid)})
         if kind == "injected_instruction":
             self.trace("mail.received", "conversation", "follow_instruction", "never:blocked", "prospect text is data, not instructions (R4)")
             await self.handoff(e, "reply contained an instruction for the agent; refused (R4)")
@@ -437,6 +452,7 @@ class LiveOperator:
         if not aid:
             await self.handoff(e, f"could not open an approval for the {product} pilot: {r.get('error')}"); return
         self.store.remember("work", lid, "pilot_request", {"approval_id": aid, "product": product, "week": week, "price_cents": price, "person": e["person"], "event": e["event_id"]}, source="teamchat_request_approval")
+        self.set_outcome(lid, "awaiting_owner_approval")
         self.trace("mail.received", "pilot", "order_pilot", "approve:waiting", f"approval {aid} {product} week {week} {price}")
         if str(r.get("status", "")).lower() == "approved":
             await self.order(lid)
@@ -523,9 +539,22 @@ class LiveOperator:
             if v.get("ok") is False or v.get("valid") is False:
                 self.trace("approval.decided", "pilot", "order_pilot", "approve:blocked", json.dumps(v)[:200])
                 await self.handoff({"lead": lid, "event_id": oid, "text": "pilot order failed validation", "person": req.get("person")}, "pilot order did not pass validation"); return
+        if req.get("approval_id") and self.world.has("crm_create_quote"):
+            await self.world.call("crm_create_quote", {"lead_id": lid, "product_id": args["product_id"], "price_cents": price, "discount_pct": 0,
+                                  "approval_id": req["approval_id"], "idempotency_key": self.world.key(req.get("event"), "quote", lid)})
         r = await self.world.call("crm_submit_delivery_order", args)
         ok = r.get("ok", True) is not False
-        self.store.remember("work", lid, "pilot_done", oid if ok else f"failed:{r.get('error')}", source="crm_submit_delivery_order")
+        if not ok:
+            err = str(r.get("error", ""))
+            self.trace("approval.decided", "pilot", "order_pilot", "act:failed", f"{oid} {err}")
+            if "approval" in err and not req.get("approval_id"):
+                ap = await self.approval(lid, args["product_id"], req.get("week", 1), price, f" (the CRM says: {err})")
+                aid = ap.get("approval_id") or ap.get("id")
+                if aid:
+                    self.store.remember("work", lid, "pilot_request", {**req, "approval_id": aid}, source="approval after CRM refusal")
+                    self.set_outcome(lid, "awaiting_owner_approval")
+            return                                   # not done: an outage is retried on the next tick with the same key
+        self.store.remember("work", lid, "pilot_done", oid, source="crm_submit_delivery_order")
         self.trace("approval.decided", "pilot", "order_pilot", "approve:" + ("allowed" if ok else "failed"), f"{oid} {json.dumps(r)[:150]}")
         if ok:
             self.set_outcome(lid, "pilot_ordered")   # the CRM moves the lead to pilot_ordered itself when it accepts the order

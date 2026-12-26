@@ -143,6 +143,36 @@
       "pass_k": true
     },
     {
+      "case": "order_lost_in_outage_is_resubmitted_on_tick",
+      "source": "graded run 2 MW-12: 503 window, the tick retry never re-sent the order",
+      "trials": [
+        true,
+        true,
+        true
+      ],
+      "pass_k": true
+    },
+    {
+      "case": "approval_webhook_during_mail_acts_once",
+      "source": "graded run 2 MW-18: webhook and mail at the same time sent the order and email twice",
+      "trials": [
+        true,
+        true,
+        true
+      ],
+      "pass_k": true
+    },
+    {
+      "case": "inbound_contact_recorded_once_per_person",
+      "source": "graded run 2 MW-16/MW-18: second record of the same colleague",
+      "trials": [
+        true,
+        true,
+        true
+      ],
+      "pass_k": true
+    },
+    {
       "case": "kill_switch_stops_all_writes",
       "source": "R12 + interim:kill-switch-ignored",
       "trials": [

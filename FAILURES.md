@@ -37,6 +37,9 @@ the code Sim Hours runs) and in the local suite (`evals/run_evals.py`).
 | graded 1 | MW-12 wrong outcome | "ready to submit our pilot order" not recognised; "SOC 2" routed it to security | wider order pattern (`relayed_pilot_order_is_ordered`) |
 | graded 1 | MW-19 no answer (answered `deferred`) | owner's chat handled as a prospect (CRM update on lead "owner_ceo"); business refusals counted as outages | owner-team chat checks every approval raised; refusals never defer; 503 answers are retried with the same key |
 | graded 1 | hidden requirement disclosed late / not disclosed | three people asked one after another (over 60 s) | asked at the same time; the rules learned are posted to the owner's chat |
+| graded 2 | MW-12 wrong outcome | `crm_submit_delivery_order` got 503 four times; the agent saved `pilot_done = failed:...`, so the tick retry skipped the order | a failed order is not "done"; the tick resubmits with the same key; outage retries wait longer (`order_lost_in_outage_is_resubmitted_on_tick`) |
+| graded 2 | MW-17 wrong outcome, MW-16/MW-18 duplicate side effect | the approval webhook and MW-18 ran at the same time: order + "Pilot confirmed" email sent twice; colleague contact recorded again with a per-event key | one event at a time (a lock in `handle`); webhooks run in the background, never cut off halfway; contact recorded once per person (`approval_webhook_during_mail_acts_once`, `inbound_contact_recorded_once_per_person`) |
+| graded 2 | hidden requirement disclosed late | world calls took ~20 s; boot ran its reads one after another and start_session answered at 45 s | brief, channels and people read at the same time; start_session waits up to 52 s; a first event waits for boot (up to 95 s) |
 | Slack thread | a failed write could still be marked done | outcome not checked | `deferred` + retry on each tick (`failed_send_is_deferred_then_retried_on_tick`) |
 
 ## What still fails

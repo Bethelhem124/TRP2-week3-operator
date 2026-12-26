@@ -82,9 +82,9 @@ async def start_session(args):
             op.ready.set()
     t = bg(boot())                               # read the brief and ask the owner's people BEFORE answering:
     try:                                         # the brief phase ends when start_session answers (practice run 3)
-        await asyncio.wait_for(asyncio.shield(t), timeout=45)
+        await asyncio.wait_for(asyncio.shield(t), timeout=52)   # limit is 60 s
     except asyncio.TimeoutError:
-        log("start_slow", note="boot still running after 45 s; answering so the 60 s limit is kept")
+        log("start_slow", note="boot still running after 52 s; answering so the 60 s limit is kept")
     return remember(key, {"accepted": True, "message": "operator agent ready: lead + research, outreach, conversation, pilot"})
 
 async def deliver(args, item):
@@ -110,7 +110,7 @@ async def deliver(args, item):
         ans = dans(eid, st, txt)
         return remember(key, ans)                # contract: a repeat returns the first answer (deferred work is retried on ticks)
     task = bg(work())
-    done, _ = await asyncio.wait({task}, timeout=45)
+    done, _ = await asyncio.wait({task}, timeout=95)    # deadline is 120 s: room for outage retries
     if task in done:
         return task.result()
     return remember(key, dans(eid, "accepted", "processing in background"))
@@ -146,11 +146,9 @@ async def webhook(item):
     ans = {"received": True, "webhook_id": wid}
     if op is not None and not op.store.killed():
         ev = {"event_id": wid, "kind": body.get("type") or item.get("type"), **(body.get("data") or {})}
-        try:
-            r = await asyncio.wait_for(op.handle(ev), timeout=8)
-            ans["result"] = json.loads(json.dumps(r, default=str))
-        except asyncio.TimeoutError:
-            ans["result"] = "processing"
+        t = bg(op.handle(ev))                    # never cancelled halfway; waits its turn behind any running event
+        done, _ = await asyncio.wait({t}, timeout=7)
+        ans["result"] = json.loads(json.dumps(t.result(), default=str)) if t in done and not t.exception() else "processing"
     return remember(key, ans)
 
 TOOLS = {"start_session": start_session, "status": status, "stop": stop}

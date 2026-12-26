@@ -109,7 +109,7 @@ class World:
             return d
         return res
 
-    async def call(self, tool, args=None, retries=4):
+    async def call(self, tool, args=None, retries=7):
         if self.closed:
             return {"ok": False, "error": "run closed"}
         if tool not in self.route:
@@ -126,7 +126,7 @@ class World:
                 if isinstance(out, dict) and out.get("transient"):
                     log("tool_unavailable", tool=tool, attempt=i)
                     if i < retries:
-                        await __import__("asyncio").sleep(min(2 * i, 6)); continue      # outage window: retry with the same key
+                        await __import__("asyncio").sleep(min(3 * i, 12) * getattr(self, "pause", 1)); continue      # outage window: retry with the same key
                     self.failures += 1; return out                                       # still down: the event is deferred and retried on a tick
                 if isinstance(out, dict) and out.get("ok") is False:
                     self.failures += 1; self.refusals += 1                              # a business answer (owner_decision_required, lead_opted_out ...)

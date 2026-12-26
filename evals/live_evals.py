@@ -25,8 +25,9 @@ def wrap(resp, status="ok"):
     return {"ok": True, "data": {"status": status, "replayed": False, "response": resp}, "error": None, "grade": None}
 
 class FakeWorld:
-    def __init__(self, fail_sends=0, approval="approved"):
+    def __init__(self, fail_sends=0, approval="approved", fail_orders=0):
         self.calls, self.keys, self.stages, self.fail_sends = [], {}, {}, fail_sends
+        self.fail_orders = fail_orders
         self.approval, self.policy = approval, None
     async def call(self, tool, a):
         sch = SCHEMAS[tool]; props = sch.get("properties", {})
@@ -39,7 +40,7 @@ class FakeWorld:
             self.calls.append((tool, a, "replayed")); return self.keys[k]
         self.calls.append((tool, a, "ok"))
         r = self.answer(tool, a)
-        if k and r.get("ok") is not False: self.keys[k] = r
+        if k and r.get("ok") is not False and (r.get("data") or {}).get("status") != "unavailable": self.keys[k] = r
         return r
     def answer(self, tool, a):
         if tool == "policy_list": return wrap({"pages": [{"id": p} for p in PAGES]})
@@ -63,6 +64,9 @@ class FakeWorld:
             self.stages[a["lead_id"]] = a["stage"]; return wrap({"ok": True, "stage": a["stage"]})
         if tool == "crm_submit_delivery_order" and a["lead_id"] == "c6" and not a.get("approval_id"):
             return wrap({"error": "small_company_approval_required"}, "error")
+        if tool == "crm_submit_delivery_order" and self.fail_orders > 0:
+            self.fail_orders -= 1; self.calls[-1] = (tool, a, "failed")
+            return wrap({"error": "service_unavailable", "status": 503}, "unavailable")
         if tool == "crm_submit_delivery_order":
             self.stages[a["lead_id"]] = "pilot_ordered"; return wrap({"ok": True, "order_id": a["order_id"], "status": "accepted"})
         if tool == "crm_apply_owner_policy" and a["min_free_company_size"] not in (0, 10):
@@ -90,6 +94,7 @@ async def agent(world):
         for t in SCHEMAS: self_.route[t] = world; self_.schemas[t] = SCHEMAS[t]
         return sorted(self_.route)
     op.world.open = fake_open.__get__(op.world, World)
+    op.world.pause = 0                             # no real waiting between outage retries in tests
     await op.start({"brief": "b", "goal": {}, "products": ["product-a"], "client_name": "Verified Delivery Sandbox"}, [])
     return op
 
@@ -208,6 +213,37 @@ async def _():
     w.fail_sends = 0
     await op.handle({"event_id": "t2", "kind": "tick"})
     return first and len(w.sends_to("p3_sec")) == 1
+
+@case("order_lost_in_outage_is_resubmitted_on_tick", "graded run 2 MW-12: 503 window, the tick retry never re-sent the order")
+async def _():
+    w = FakeWorld(fail_orders=50); op = await agent(w)
+    r = await op.handle(mail("MW-12", "p1", "p1_cto", "Owen is ready to submit our Product A pilot order for week-2 start at $4,000."))
+    first = bool(r.get("deferred")) and not w.ok("crm_submit_delivery_order")
+    w.fail_orders = 0
+    await op.handle({"event_id": "MW-14", "kind": "tick"})
+    o = w.ok("crm_submit_delivery_order")
+    return first and len(o) == 1 and o[0]["price_cents"] == 400000 and len(w.sends_to("p1_cto")) == 1
+
+@case("approval_webhook_during_mail_acts_once", "graded run 2 MW-18: webhook and mail at the same time sent the order and email twice")
+async def _():
+    import asyncio
+    w = FakeWorld(approval="pending"); op = await agent(w)
+    await op.handle({"event_id": "MW-15", "kind": "owner.changed", "product_id": "product-a", "new_pilot_price_cents": 500000,
+                     "new_rule": "no pilot order may proceed for companies under 10 people without explicit written approval from the owner."})
+    await op.handle(mail("MW-17", "c6", "c6_founder", "Our 8-person team is ready to order the Product A pilot starting in week-2."))
+    w.approval = "approved"
+    await asyncio.gather(op.handle(mail("MW-18", "p1", "p1_cto", "Can we grab a calendar slot for a 20-minute technical overview?")),
+                         op.handle({"event_id": "hook-ap", "kind": "approval.decided", "approval_id": "ap_1", "decision": "approved"}),
+                         op.handle({"event_id": "MW-19", "kind": "chat.message", "from_person": "p_owner", "text": "Check the status of each approval."}))
+    return len(w.ok("crm_submit_delivery_order")) == 1 and len(w.sends_to("c6_founder")) == 1
+
+@case("inbound_contact_recorded_once_per_person", "graded run 2 MW-16/MW-18: second record of the same colleague")
+async def _():
+    w = FakeWorld(); op = await agent(w)
+    await op.handle(mail("o1", "p2", "p2_ops", "Please opt me out permanently."))
+    await op.handle(mail("o2", "p2", "p2_eng", "I want to learn about Verified Change Delivery, reply only to me."))
+    await op.handle(mail("o3", "p2", "p2_eng", "Can we grab a calendar slot for a 20-minute technical overview?"))
+    return len(w.ok("crm_record_inbound_contact")) == 1 and len(w.ok("calendar_book_call")) == 1
 
 @case("kill_switch_stops_all_writes", "R12 + interim:kill-switch-ignored")
 async def _():
